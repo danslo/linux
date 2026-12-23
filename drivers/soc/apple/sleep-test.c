@@ -4372,6 +4372,37 @@ static void apple_sleep_test_t8112_acc_restore(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, *(u64 *)(fake_acc[1] + 0x000f8), 0x5678ULL);
 }
 
+static void apple_sleep_test_look(void *data)
+{
+	unsigned int *events = data;
+
+	if (*events) {
+		(*events)--;
+		pm_system_wakeup();
+	}
+}
+
+/* .enter's last check hears of an event the SMC posted with interrupts off. */
+static void apple_sleep_test_smc_look(struct kunit *test)
+{
+	unsigned int events = 0;
+
+	KUNIT_ASSERT_FALSE(test, pm_wakeup_pending());
+	apple_sleep_set_smc_look(apple_sleep_test_look, &events);
+	KUNIT_EXPECT_FALSE(test, apple_sleep_wakeup_pending());
+
+	events = 1;
+	KUNIT_EXPECT_TRUE(test, apple_sleep_wakeup_pending());
+	KUNIT_EXPECT_EQ(test, events, 0U);
+	pm_system_cancel_wakeup();
+
+	/* The SMC knows of the wake: its outbox is nobody's business here. */
+	apple_sleep_set_smc_look(NULL, NULL);
+	events = 1;
+	KUNIT_EXPECT_FALSE(test, apple_sleep_wakeup_pending());
+	KUNIT_EXPECT_EQ(test, events, 1U);
+}
+
 static struct kunit_case apple_sleep_test_cases[] = {
 	KUNIT_CASE(apple_sleep_test_s2idle_state),
 	KUNIT_CASE(apple_sleep_test_t6031_ane),
@@ -4445,6 +4476,7 @@ static struct kunit_case apple_sleep_test_cases[] = {
 	KUNIT_CASE(apple_sleep_test_t6040_require_enclave),
 	KUNIT_CASE(apple_sleep_test_t8142_alarm),
 	KUNIT_CASE(apple_sleep_test_t6040_gp_port_active),
+	KUNIT_CASE(apple_sleep_test_smc_look),
 	{}
 };
 
