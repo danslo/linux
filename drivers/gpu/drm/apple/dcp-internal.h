@@ -1673,6 +1673,13 @@ struct apple_dcp {
 	 * USB-C port is (dcp_fabric_hdmi_sleep_release()): the sleep's end connects it again.
 	 */
 	bool sleep_v27_hdmi;
+	/*
+	 * A firmware sleep released the USB-C display that had this pipeline while an HDMI
+	 * display waited for it: that display's route. It may take the pipeline back after the
+	 * sleep, and the HDMI display waits until it has or the pipeline goes to the HDMI
+	 * display (dcp_fabric_sleep_hdmi_state()). Written under the fabric lock.
+	 */
+	struct apple_dcp_typec_route *sleep_hdmi_route;
 	/* V27 sleep: the wait for an HPD low's answer while a display that never returned is let go */
 	unsigned int v27_hpd_low_ms;
 	/* Unhandled application traffic permanently invalidates the sleep's inventory. */
@@ -3150,6 +3157,7 @@ void dcp_secure_port_map(void *data);
 void dcp_release_rtkit(void *data);
 struct apple_dcp_afkep *dcp_afkep(struct apple_dcp *dcp, u8 endpoint);
 bool dcp_lid_is_closed(void);
+int dcp_fixed_hdmi_hpd_level(struct apple_dcp *dcp);
 void dcp_fixed_hdmi_reconnect(struct apple_dcp *dcp, bool poweroff_unplugged);
 void dcp_disable_typec_work(struct apple_dcp *dcp, bool release_cable);
 void dcp_enable_typec_work(struct apple_dcp *dcp);
