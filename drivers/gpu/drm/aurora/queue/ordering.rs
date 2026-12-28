@@ -386,14 +386,16 @@ pub(crate) struct Footprint {
 }
 
 impl Footprint {
-    #[cfg(CONFIG_KUNIT = "y")]
-    pub(crate) fn of(cmd: &ring::DecodedCmd) -> Option<Self> {
-        (cmd.attachments.count != 0).then_some(Self {
-            ranges: cmd.attachments,
-            whole: cmd.render.render_flags
-                & uapi::drm_aurora_render_flags_DRM_AURORA_RENDER_WHOLE_ATTACHMENTS != 0,
-            objects: crate::vm::ObjectSpans::empty(),
-        })
+    /// Fills `self` from `cmd`. `objects` finds what backs the named ranges.
+    #[inline]
+    fn fill_from_cmd(
+        &mut self, cmd: &ring::DecodedCmd,
+        objects: impl FnOnce(&[(u64, u64)]) -> crate::vm::ObjectSpans,
+    ) {
+        self.ranges = cmd.attachments;
+        self.whole = cmd.render.render_flags
+            & uapi::drm_aurora_render_flags_DRM_AURORA_RENDER_WHOLE_ATTACHMENTS != 0;
+        self.objects = objects(&cmd.attachments.ranges[..cmd.attachments.count]);
     }
 
     pub(crate) fn empty() -> Self {
@@ -421,10 +423,17 @@ impl Footprint {
 
     #[inline(never)]
     pub(crate) fn fill_in_vm(&mut self, cmd: &ring::DecodedCmd, vm: &Vm) {
-        self.ranges = cmd.attachments;
-        self.whole = cmd.render.render_flags
-            & uapi::drm_aurora_render_flags_DRM_AURORA_RENDER_WHOLE_ATTACHMENTS != 0;
-        self.objects = vm.attachment_objects(&cmd.attachments.ranges[..cmd.attachments.count]);
+        self.fill_from_cmd(cmd, |ranges| vm.attachment_objects(ranges));
+    }
+
+    #[cfg(CONFIG_KUNIT = "y")]
+    pub(crate) fn of(cmd: &ring::DecodedCmd) -> Option<Self> {
+        if cmd.attachments.count == 0 {
+            return None;
+        }
+        let mut fp = Self::empty();
+        fp.fill_from_cmd(cmd, |_| crate::vm::ObjectSpans::empty());
+        Some(fp)
     }
 
     #[cfg(CONFIG_KUNIT = "y")]
